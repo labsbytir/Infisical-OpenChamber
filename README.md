@@ -34,8 +34,8 @@ The panel's **Send to chat for env** button prepares that request in the chat so
 
 2. In OpenChamber, open **Settings → Extensions** and add the absolute path of this folder, or install from the Git URL. Every push to `main` packages the extension and attaches the zip to the GitHub release for the current version.
 3. Approve the permissions. The extension appears on the panel rail.
-4. Open **Settings → Integrations → Infisical** and fill in:
-   - **API token**: an Infisical access token (machine identity Token Auth or a user token).
+4. Open **Settings → Integrations → Infisical** and connect an **API token**: an Infisical access token (machine identity Token Auth or a user token).
+5. Open **Settings → Extensions → Infisical** and set:
    - **Project ID**: the Infisical project to manage.
    - **Environment slug**: defaults to `dev`.
    - **Folder path**: defaults to `/`.

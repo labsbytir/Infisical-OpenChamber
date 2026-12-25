@@ -31,7 +31,8 @@ type Status =
 
 const host = connectHost();
 const root = document.querySelector("#root")!;
-const SETTINGS_LOCATION = "Settings → Integrations → Infisical";
+const TOKEN_LOCATION = "Settings → Integrations → Infisical";
+const PROJECT_LOCATION = "Settings → Extensions → Infisical";
 
 let connected = false;
 let projectId = "";
@@ -256,10 +257,9 @@ const sendToChat = async (names: string[]): Promise<void> => {
 const setupSteps = (): string =>
 	[
 		"Connect Infisical:",
-		`1. Open ${SETTINGS_LOCATION}.`,
-		"2. Paste an Infisical access token and choose Connect.",
-		"3. Set the Project ID, environment, and folder path.",
-		"4. Reload this panel.",
+		`1. Open ${TOKEN_LOCATION} and paste an access token.`,
+		`2. Open ${PROJECT_LOCATION} and set the Project ID, environment, and folder path.`,
+		"3. Reload this panel.",
 	].join("\n");
 
 const attachSecret = async (name: string): Promise<void> => {
@@ -405,15 +405,14 @@ const paintConnect = (): void => {
 		tone: connected ? "warning" : "info",
 		title: connected ? "Project ID missing" : "Connect Infisical",
 		body: connected
-			? `Set the Project ID in ${SETTINGS_LOCATION}.`
-			: `Add an Infisical access token in ${SETTINGS_LOCATION}, then set the Project ID.`,
+			? `Set the Project ID in ${PROJECT_LOCATION}.`
+			: `Add an Infisical access token in ${TOKEN_LOCATION}, then set the Project ID.`,
 	});
 	const steps = document.createElement("ol");
 	steps.className = "steps";
 	for (const line of [
-		`Open ${SETTINGS_LOCATION}.`,
-		"Paste an Infisical access token and connect the account.",
-		"Set the Project ID, environment slug, and folder path.",
+		`Open ${TOKEN_LOCATION} and paste an access token.`,
+		`Open ${PROJECT_LOCATION} and set the Project ID, environment slug, and folder path.`,
 		"Reload this panel.",
 	]) {
 		const item = document.createElement("li");
@@ -435,7 +434,7 @@ const paintConnect = (): void => {
 		size: "xs",
 		onClick: () =>
 			void host.compose({
-				text: `Help me connect the Infisical extension in OpenChamber. The panel says: ${connected ? "Project ID missing" : "Not connected"}. Walk me through ${SETTINGS_LOCATION} without asking for secret values in chat.`,
+				text: `Help me connect the Infisical extension in OpenChamber. The panel says: ${connected ? "Project ID missing" : "Not connected"}. Walk me through ${connected ? PROJECT_LOCATION : `${TOKEN_LOCATION} and then ${PROJECT_LOCATION}`} without asking for secret values in chat.`,
 			}),
 	});
 	connectRoot.append(actions);

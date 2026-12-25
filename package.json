@@ -1,6 +1,6 @@
 {
 	"name": "infisical-openchamber",
-	"version": "1.1.0",
+	"version": "1.2.0",
 	"private": true,
 	"type": "module",
 	"openchamber": {
@@ -16,27 +16,35 @@
 				"entry": "panel/index.html",
 				"mobile": true
 			},
+			"settings": [
+				{
+					"title": "Infisical project",
+					"fields": [
+						{
+							"id": "project-id",
+							"label": "Project ID",
+							"type": "text"
+						},
+						{
+							"id": "environment",
+							"label": "Environment slug (default dev)",
+							"type": "text"
+						},
+						{
+							"id": "secret-path",
+							"label": "Folder path (default /)",
+							"type": "text"
+						}
+					]
+				}
+			],
 			"integration": {
 				"name": "Infisical",
 				"description": "List, create, update, and delete secrets in an Infisical project.",
 				"token": {
 					"apiOrigin": "https://app.infisical.com",
 					"scheme": "bearer"
-				},
-				"settings": [
-					{
-						"id": "project-id",
-						"label": "Project ID"
-					},
-					{
-						"id": "environment",
-						"label": "Environment slug (default dev)"
-					},
-					{
-						"id": "secret-path",
-						"label": "Folder path (default /)"
-					}
-				]
+				}
 			}
 		}
 	},
