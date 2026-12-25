@@ -7,10 +7,12 @@ import {
 	mountEmpty,
 	mountList,
 	mountSearchField,
+	mountSelect,
 	mountSeparator,
 	mountTextField,
 	type TextFieldHandle,
 } from "@openchamber/sdk/ui";
+import logo from "../logo.svg";
 
 type Secret = {
 	secretKey: string;
@@ -18,6 +20,7 @@ type Secret = {
 	version?: number;
 	updatedAt?: string;
 	environment?: string;
+	type?: string;
 };
 
 type Status =
@@ -28,10 +31,12 @@ type Status =
 
 const host = connectHost();
 const root = document.querySelector("#root")!;
+const SETTINGS_LOCATION = "Settings → Integrations → Infisical";
 
 let connected = false;
 let projectId = "";
-let environment = "dev";
+let configuredEnvironment = "dev";
+let activeEnvironment = "dev";
 let secretPath = "/";
 let secrets: Secret[] = [];
 let query = "";
@@ -51,6 +56,8 @@ let updateField: TextFieldHandle;
 const headerRoot = document.createElement("div");
 const statusRoot = document.createElement("div");
 const noticeRoot = document.createElement("div");
+const connectRoot = document.createElement("div");
+const toolbarRoot = document.createElement("div");
 const searchRoot = document.createElement("div");
 const listRoot = document.createElement("div");
 const detailRoot = document.createElement("div");
@@ -58,12 +65,12 @@ const createRoot = document.createElement("div");
 
 const headerRow = document.createElement("div");
 headerRow.className = "row";
-const title = document.createElement("strong");
-title.textContent = "Infisical";
-title.className = "grow";
+const logoHost = document.createElement("div");
+logoHost.className = "logo grow";
+logoHost.innerHTML = logo;
 const badgeRoot = document.createElement("span");
 const refreshRoot = document.createElement("span");
-headerRow.append(title, badgeRoot, refreshRoot);
+headerRow.append(logoHost, badgeRoot, refreshRoot);
 headerRoot.append(headerRow);
 
 const badge = mountBadge(badgeRoot, { label: "Not connected", tone: "neutral" });
@@ -96,6 +103,8 @@ const list = mountList(listRoot, {
 	ariaLabel: "Infisical secrets",
 });
 
+let environmentSelect: ReturnType<typeof mountSelect> | null = null;
+
 const errorText = (error: unknown): string => {
 	if (error instanceof HostRequestError) return `${error.code}: ${error.message}`;
 	return error instanceof Error ? error.message : String(error);
@@ -127,11 +136,16 @@ const api = async (
 	return result.body ? (JSON.parse(result.body) as unknown) : null;
 };
 
-const scope = () => ({ projectId, environment, secretPath });
+const scope = () => ({ projectId, environment: activeEnvironment, secretPath });
+
+const environmentOptions = (): Array<{ id: string; label: string }> =>
+	[...new Set([configuredEnvironment, "dev", "staging", "prod"])]
+		.filter(Boolean)
+		.map((id) => ({ id, label: id }));
 
 const load = async (): Promise<void> => {
 	if (!connected || !projectId) {
-		paintStatus();
+		paint();
 		return;
 	}
 	const current = ++generation;
@@ -149,9 +163,10 @@ const load = async (): Promise<void> => {
 		status = { kind: "ready", at: new Date().toLocaleTimeString() };
 	} catch (error) {
 		if (current !== generation) return;
+		secrets = [];
 		status = { kind: "error", message: errorText(error) };
 	}
-	paintAll();
+	paint();
 };
 
 const mutate = async (label: string, operation: () => Promise<unknown>): Promise<boolean> => {
@@ -179,7 +194,7 @@ const createSecret = async (): Promise<void> => {
 	if (!name || !newValue) return;
 	const ok = await mutate(`Created ${name}`, () =>
 		api("POST", `/api/v4/secrets/${encodeURIComponent(name)}`, {
-			body: { projectId, environment, secretValue: newValue },
+			body: { projectId, environment: activeEnvironment, secretValue: newValue },
 		})
 	);
 	if (!ok) return;
@@ -189,7 +204,6 @@ const createSecret = async (): Promise<void> => {
 	createValue.update({ value: "" });
 	selected = name;
 	await load();
-	paintDetail();
 };
 
 const updateSecret = async (): Promise<void> => {
@@ -200,7 +214,7 @@ const updateSecret = async (): Promise<void> => {
 		api("PATCH", `/api/v4/secrets/${encodeURIComponent(name)}`, {
 			body: {
 				projectId,
-				environment,
+				environment: activeEnvironment,
 				secretPath: secret?.secretPath ?? secretPath,
 				secretValue: updateValue,
 			},
@@ -218,23 +232,35 @@ const deleteSecret = async (): Promise<void> => {
 	const secret = secrets.find((item) => item.secretKey === name);
 	const ok = await mutate(`Deleted ${name}`, () =>
 		api("DELETE", `/api/v4/secrets/${encodeURIComponent(name)}`, {
-			query: { projectId, environment, secretPath: secret?.secretPath ?? secretPath },
+			query: {
+				projectId,
+				environment: activeEnvironment,
+				secretPath: secret?.secretPath ?? secretPath,
+			},
 		})
 	);
 	if (!ok) return;
 	selected = null;
 	confirmDelete = false;
 	await load();
-	paintDetail();
 };
 
 const sendToChat = async (names: string[]): Promise<void> => {
 	if (names.length === 0) return;
 	await host.compose({
-		text: `Update OpenChamber environment variables from Infisical (project ${projectId || "(set Project ID)"}, environment ${environment}, path ${secretPath}): ${names.join(", ")}. Use the infisical skill. Ask for values only through the secret card, never in chat, and do not write environment.json directly.`,
+		text: `Update OpenChamber environment variables from Infisical (project ${projectId || "(set Project ID)"}, environment ${activeEnvironment}, path ${secretPath}): ${names.join(", ")}. Use the infisical skill. Ask for values only through the secret card, never in chat, and do not write environment.json directly.`,
 	});
 	await host.toast({ kind: "info", message: "Sent to the chat box" });
 };
+
+const setupSteps = (): string =>
+	[
+		"Connect Infisical:",
+		`1. Open ${SETTINGS_LOCATION}.`,
+		"2. Paste an Infisical access token and choose Connect.",
+		"3. Set the Project ID, environment, and folder path.",
+		"4. Reload this panel.",
+	].join("\n");
 
 const attachSecret = async (name: string): Promise<void> => {
 	await host.attach({
@@ -252,16 +278,7 @@ const paintStatus = (): void => {
 		tone: connected ? "success" : "neutral",
 	});
 	refresh.update({ loading: busy || status.kind === "loading" });
-
-	if (!connected) return;
-	if (!projectId) {
-		mountBanner(statusRoot, {
-			tone: "warning",
-			title: "Project ID missing",
-			body: "Open Settings → Integrations → Infisical and set the Project ID.",
-		});
-		return;
-	}
+	if (!connected || !projectId) return;
 	if (status.kind === "loading") {
 		mountBadge(statusRoot, { label: "Loading…", tone: "info" });
 		return;
@@ -277,8 +294,8 @@ const paintStatus = (): void => {
 	mountBadge(statusRoot, {
 		label:
 			status.kind === "ready"
-				? `${secrets.length} secrets · ${status.at}`
-				: `${secrets.length} secrets`,
+				? `${secrets.length} secrets · ${activeEnvironment} · ${status.at}`
+				: `${secrets.length} secrets · ${activeEnvironment}`,
 		tone: "neutral",
 	});
 };
@@ -295,7 +312,7 @@ const paintList = (): void => {
 		.map((secret) => ({
 			id: secret.secretKey,
 			title: secret.secretKey,
-			subtitle: secret.secretPath ?? undefined,
+			subtitle: [secret.secretPath || "/", secret.type].filter(Boolean).join(" · "),
 			meta: secret.updatedAt ? new Date(secret.updatedAt).toLocaleDateString() : undefined,
 		}));
 	list.update({ items, selectedId: selected });
@@ -320,7 +337,13 @@ const paintDetail = (): void => {
 	name.className = "grow mono";
 	heading.append(name);
 	mountBadge(heading, { label: `v${secret?.version ?? "?"}`, tone: "neutral" });
+	mountBadge(heading, { label: activeEnvironment, tone: "info" });
 	detailRoot.append(heading);
+
+	const masked = document.createElement("div");
+	masked.className = "masked mono";
+	masked.textContent = "•••••••• (hidden; the panel never reads values)";
+	detailRoot.append(masked);
 
 	const actions = document.createElement("div");
 	actions.className = "row";
@@ -375,9 +398,82 @@ const paintDetail = (): void => {
 	});
 };
 
-const paintAll = (): void => {
+const paintConnect = (): void => {
+	connectRoot.replaceChildren();
+	if (connected && projectId) return;
+	mountBanner(connectRoot, {
+		tone: connected ? "warning" : "info",
+		title: connected ? "Project ID missing" : "Connect Infisical",
+		body: connected
+			? `Set the Project ID in ${SETTINGS_LOCATION}.`
+			: `Add an Infisical access token in ${SETTINGS_LOCATION}, then set the Project ID.`,
+	});
+	const steps = document.createElement("ol");
+	steps.className = "steps";
+	for (const line of [
+		`Open ${SETTINGS_LOCATION}.`,
+		"Paste an Infisical access token and connect the account.",
+		"Set the Project ID, environment slug, and folder path.",
+		"Reload this panel.",
+	]) {
+		const item = document.createElement("li");
+		item.textContent = line;
+		steps.append(item);
+	}
+	connectRoot.append(steps);
+	const actions = document.createElement("div");
+	actions.className = "row";
+	mountButton(actions, {
+		label: "Copy setup steps",
+		variant: "outline",
+		size: "xs",
+		onClick: () => void host.writeClipboard(setupSteps()),
+	});
+	mountButton(actions, {
+		label: "Ask the agent for help",
+		variant: "secondary",
+		size: "xs",
+		onClick: () =>
+			void host.compose({
+				text: `Help me connect the Infisical extension in OpenChamber. The panel says: ${connected ? "Project ID missing" : "Not connected"}. Walk me through ${SETTINGS_LOCATION} without asking for secret values in chat.`,
+			}),
+	});
+	connectRoot.append(actions);
+};
+
+const paintToolbar = (): void => {
+	if (!environmentSelect) {
+		environmentSelect = mountSelect(toolbarRoot, {
+			label: "Environment",
+			value: activeEnvironment,
+			options: environmentOptions(),
+			onChange: (id) => {
+				activeEnvironment = id;
+				environmentSelect?.update({ value: id });
+				selected = null;
+				void load();
+			},
+		});
+		return;
+	}
+	environmentSelect.update({ value: activeEnvironment, options: environmentOptions() });
+};
+
+const paint = (): void => {
 	paintStatus();
 	paintNotice();
+	const ready = connected && Boolean(projectId);
+	connectRoot.hidden = ready;
+	toolbarRoot.hidden = !ready;
+	searchRoot.hidden = !ready;
+	listRoot.hidden = !ready;
+	detailRoot.hidden = !ready;
+	createRoot.hidden = !ready;
+	if (!ready) {
+		paintConnect();
+		return;
+	}
+	paintToolbar();
 	paintList();
 	paintDetail();
 };
@@ -414,21 +510,32 @@ host.onReady((ctx) => {
 	applyHostReady(ctx, document.documentElement);
 	if (mounted) return;
 	mounted = true;
-	root.append(headerRoot, statusRoot, noticeRoot, searchRoot, listRoot, detailRoot, createRoot);
+	root.append(
+		headerRoot,
+		statusRoot,
+		noticeRoot,
+		connectRoot,
+		toolbarRoot,
+		searchRoot,
+		listRoot,
+		detailRoot,
+		createRoot
+	);
 	mountCreate();
-	paintAll();
+	paint();
 });
 
 host.onConnection((connection) => {
 	const changed = connection.connected !== connected;
 	connected = connection.connected;
 	if (changed) void load();
-	else paintStatus();
+	else paint();
 });
 
 host.onSettings((next) => {
 	projectId = (next["project-id"] ?? "").trim();
-	environment = (next["environment"] ?? "").trim() || "dev";
+	configuredEnvironment = (next["environment"] ?? "").trim() || "dev";
 	secretPath = (next["secret-path"] ?? "").trim() || "/";
+	activeEnvironment = configuredEnvironment;
 	void load();
 });

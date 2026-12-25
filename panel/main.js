@@ -462,14 +462,14 @@
 			if (!hostSupportsNotify()) {
 				return refuse("UNSUPPORTED", "This host does not support extension notifications.");
 			}
-			const title2 = payload.title.trim();
-			if (!title2 || title2.length > GUEST_NOTIFY_TITLE_MAX) {
+			const title = payload.title.trim();
+			if (!title || title.length > GUEST_NOTIFY_TITLE_MAX) {
 				return refuse(
 					"HOST_REJECTED",
 					`Notification title must contain 1 to ${GUEST_NOTIFY_TITLE_MAX} characters.`
 				);
 			}
-			const next = { title: title2 };
+			const next = { title };
 			if (payload.body !== void 0) {
 				const body = payload.body.trim();
 				if (!body || body.length > GUEST_NOTIFY_BODY_MAX) {
@@ -1002,7 +1002,7 @@
 	var clampBranch = (value) => value?.trim().slice(0, GUEST_ATTACH_BRANCH_MAX) ?? "";
 	var clampAttachRequest = (request) => {
 		const id = request.id.trim().slice(0, GUEST_ATTACH_ID_MAX);
-		const title2 = request.title.trim().slice(0, GUEST_ATTACH_TITLE_MAX);
+		const title = request.title.trim().slice(0, GUEST_ATTACH_TITLE_MAX);
 		const url = request.url.trim().slice(0, GUEST_ATTACH_URL_MAX);
 		const text = request.text?.trim().slice(0, GUEST_ATTACH_TEXT_MAX);
 		const author = request.author?.trim().slice(0, GUEST_ATTACH_AUTHOR_MAX);
@@ -1010,7 +1010,7 @@
 		const next = {
 			providerId: request.providerId.trim(),
 			id,
-			title: title2 || id,
+			title: title || id,
 			url,
 			kind,
 		};
@@ -3490,6 +3490,18 @@ ${GUEST_UI_LOOK_CSS}`;
 			node.setAttribute(name, value);
 		}
 	};
+	var onOutsideClick = (node, handler) => {
+		const listener = (event) => {
+			if (event.target instanceof Node && node.contains(event.target)) {
+				return;
+			}
+			handler();
+		};
+		document.addEventListener("pointerdown", listener, true);
+		return () => {
+			document.removeEventListener("pointerdown", listener, true);
+		};
+	};
 
 	// node_modules/.pnpm/@openchamber+sdk@2.12.0/node_modules/@openchamber/sdk/dist/ui/button.js
 	var ring = () => {
@@ -3506,7 +3518,7 @@ ${GUEST_UI_LOOK_CSS}`;
 		const label = document.createElement("span");
 		node.append(label);
 		root2.append(node);
-		const paint = () => {
+		const paint2 = () => {
 			node.dataset.variant = props.variant ?? "default";
 			node.dataset.size = props.size ?? "default";
 			node.disabled = Boolean(props.disabled) || Boolean(props.loading);
@@ -3526,11 +3538,11 @@ ${GUEST_UI_LOOK_CSS}`;
 			props.onClick();
 		};
 		node.addEventListener("click", onClick);
-		paint();
+		paint2();
 		return {
 			update: (next) => {
 				props = { ...props, ...next };
-				paint();
+				paint2();
 			},
 			dispose: () => {
 				node.removeEventListener("click", onClick);
@@ -3549,7 +3561,7 @@ ${GUEST_UI_LOOK_CSS}`;
 		const note = el("span", "oc-sdk-field-note");
 		field2.append(caption, input, note);
 		root2.append(field2);
-		const paint = () => {
+		const paint2 = () => {
 			setText(caption, props.label);
 			caption.hidden = !props.label;
 			if (input instanceof HTMLInputElement) {
@@ -3574,11 +3586,11 @@ ${GUEST_UI_LOOK_CSS}`;
 			props.onChange(input.value);
 		};
 		input.addEventListener("input", onInput);
-		paint();
+		paint2();
 		return {
 			update: (next) => {
 				props = { ...props, ...next };
-				paint();
+				paint2();
 			},
 			dispose: () => {
 				input.removeEventListener("input", onInput);
@@ -3630,7 +3642,7 @@ ${GUEST_UI_LOOK_CSS}`;
 		clear.tabIndex = -1;
 		wrap.append(icon("search", 16, "oc-sdk-search-icon"), input, clear);
 		root2.append(wrap);
-		const paint = () => {
+		const paint2 = () => {
 			const placeholder = props.placeholder ?? "Search";
 			setAttr(input, "placeholder", placeholder);
 			input.setAttribute("aria-label", props.label ?? placeholder);
@@ -3658,14 +3670,14 @@ ${GUEST_UI_LOOK_CSS}`;
 		input.addEventListener("input", onInput);
 		input.addEventListener("keydown", onKeyDown);
 		clear.addEventListener("click", clearValue);
-		paint();
+		paint2();
 		if (props.autofocus) {
 			input.focus();
 		}
 		return {
 			update: (next) => {
 				props = { ...props, ...next };
-				paint();
+				paint2();
 			},
 			dispose: () => {
 				input.removeEventListener("input", onInput);
@@ -3709,6 +3721,257 @@ ${GUEST_UI_LOOK_CSS}`;
 		return target?.id ?? null;
 	};
 
+	// node_modules/.pnpm/@openchamber+sdk@2.12.0/node_modules/@openchamber/sdk/dist/ui/option.js
+	var optionId = (uid, id) => `${uid}-${id ?? ""}`;
+	var createOption = (uid, role, spec, on) => {
+		const node = button("oc-sdk-option");
+		node.id = optionId(uid, spec.id);
+		node.setAttribute("role", role);
+		node.tabIndex = -1;
+		node.disabled = Boolean(spec.disabled);
+		if (role === "option") {
+			node.setAttribute("aria-selected", spec.selected ? "true" : "false");
+		}
+		node.dataset.destructive = spec.destructive ? "true" : "false";
+		const label = el("span", "oc-sdk-option-label");
+		label.textContent = spec.label;
+		node.append(label);
+		if (spec.hint) {
+			const hint = el("span", "oc-sdk-option-hint");
+			hint.textContent = spec.hint;
+			node.append(hint);
+		}
+		if (role === "option") {
+			node.dataset.mark = "check";
+			const check = el("span", "oc-sdk-option-check");
+			check.append(icon("check", 14));
+			node.append(check);
+		}
+		node.addEventListener("pointerenter", on.hover);
+		node.addEventListener("click", on.pick);
+		return node;
+	};
+	var highlightOption = (container, focusOwner, uid, id) => {
+		const target = optionId(uid, id);
+		for (const child of Array.from(container.children)) {
+			if (child instanceof HTMLElement && child.classList.contains("oc-sdk-option")) {
+				child.dataset.active = child.id === target ? "true" : "false";
+			}
+		}
+		setAttr(focusOwner, "aria-activedescendant", id ? target : null);
+		container.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
+	};
+
+	// node_modules/.pnpm/@openchamber+sdk@2.12.0/node_modules/@openchamber/sdk/dist/ui/popup.js
+	var placePopup = (popup, trigger) => {
+		const rect = trigger.getBoundingClientRect();
+		popup.style.minWidth = `${Math.round(rect.width)}px`;
+		popup.style.left = `${Math.round(rect.left)}px`;
+		popup.style.top = `${Math.round(rect.bottom + 4)}px`;
+		const height = popup.offsetHeight;
+		const roomBelow = window.innerHeight - rect.bottom - 8;
+		if (height > roomBelow && rect.top - 8 > roomBelow) {
+			popup.style.top = `${Math.max(8, Math.round(rect.top - 4 - height))}px`;
+		}
+		const overflow = rect.left + popup.offsetWidth - window.innerWidth + 8;
+		if (overflow > 0) {
+			popup.style.left = `${Math.max(8, Math.round(rect.left - overflow))}px`;
+		}
+	};
+	var openPopup = (host2, trigger, popup, close) => {
+		host2.append(popup);
+		placePopup(popup, trigger);
+		const stopOutside = onOutsideClick(host2, close);
+		const onResize = () => {
+			close();
+		};
+		const onScroll = (event) => {
+			if (event.target instanceof Node && popup.contains(event.target)) {
+				return;
+			}
+			close();
+		};
+		window.addEventListener("resize", onResize);
+		window.addEventListener("scroll", onScroll, true);
+		return () => {
+			stopOutside();
+			window.removeEventListener("resize", onResize);
+			window.removeEventListener("scroll", onScroll, true);
+			popup.remove();
+		};
+	};
+
+	// node_modules/.pnpm/@openchamber+sdk@2.12.0/node_modules/@openchamber/sdk/dist/ui/select.js
+	var filterSelectOptions = (options, query2) => {
+		const needle = query2.trim().toLowerCase();
+		if (!needle) {
+			return [...options];
+		}
+		return options.filter(
+			(option) =>
+				option.label.toLowerCase().includes(needle) || option.id.toLowerCase().includes(needle)
+		);
+	};
+	var selectCount = 0;
+	var mountSelect = (root2, initial) => {
+		ensureStyle(UI_CSS);
+		let props = initial;
+		const uid = `oc-sdk-select-${(selectCount += 1)}`;
+		const wrap = el("div", "oc-sdk oc-sdk-select");
+		const caption = el("span", "oc-sdk-field-label");
+		caption.id = `${uid}-label`;
+		const trigger = button("oc-sdk-trigger");
+		trigger.setAttribute("aria-haspopup", "listbox");
+		trigger.setAttribute("aria-labelledby", caption.id);
+		const value = el("span", "oc-sdk-trigger-value");
+		trigger.append(value, icon("chevron", 14, "oc-sdk-trigger-chevron"));
+		wrap.append(caption, trigger);
+		root2.append(wrap);
+		let query2 = "";
+		let activeId = null;
+		let closePopup = null;
+		const popup = el("div", "oc-sdk oc-sdk-popup");
+		const searchSlot = el("div", "oc-sdk-popup-search");
+		const search2 = el("input", "oc-sdk-input");
+		search2.type = "text";
+		search2.autocomplete = "off";
+		searchSlot.append(search2);
+		const listbox = el("div");
+		listbox.setAttribute("role", "listbox");
+		listbox.tabIndex = -1;
+		popup.append(listbox);
+		const visible = () => filterSelectOptions(props.options, props.searchable ? query2 : "");
+		const focusOwner = () => (props.searchable ? search2 : listbox);
+		const setActive = (id) => {
+			activeId = id;
+			highlightOption(listbox, focusOwner(), uid, id);
+		};
+		const paintOptions = () => {
+			clearNode(listbox);
+			const options = visible();
+			if (options.length === 0) {
+				const empty = el("div", "oc-sdk-popup-empty");
+				empty.textContent = "No matches";
+				listbox.append(empty);
+			}
+			for (const option of options) {
+				listbox.append(
+					createOption(
+						uid,
+						"option",
+						{ ...option, selected: option.id === props.value },
+						{
+							hover: () => setActive(option.id),
+							pick: () => pick(option.id),
+						}
+					)
+				);
+			}
+			setActive(
+				options.some((option) => option.id === activeId) ? activeId : (options[0]?.id ?? null)
+			);
+		};
+		const close = () => {
+			const dispose = closePopup;
+			closePopup = null;
+			dispose?.();
+			query2 = "";
+			search2.value = "";
+			trigger.setAttribute("aria-expanded", "false");
+		};
+		const open = () => {
+			if (closePopup || props.disabled) {
+				return;
+			}
+			activeId = props.value;
+			search2.placeholder = props.searchPlaceholder ?? "Search";
+			if (props.searchable) popup.prepend(searchSlot);
+			else searchSlot.remove();
+			paintOptions();
+			closePopup = openPopup(wrap, trigger, popup, close);
+			trigger.setAttribute("aria-expanded", "true");
+			focusOwner().focus();
+		};
+		const pick = (id) => {
+			close();
+			trigger.focus();
+			if (id !== props.value) props.onChange(id);
+		};
+		const onTriggerClick = () => {
+			if (closePopup) close();
+			else open();
+		};
+		const onTriggerKey = (event) => {
+			if (!closePopup && navigationKey(event)) {
+				event.preventDefault();
+				open();
+			}
+		};
+		const onPopupKey = (event) => {
+			const step = navigationKey(event);
+			if (step) {
+				event.preventDefault();
+				setActive(moveListSelection(visible(), activeId, step));
+			} else if (event.key === "Enter") {
+				event.preventDefault();
+				if (activeId) pick(activeId);
+			} else if (event.key === "Escape") {
+				event.preventDefault();
+				close();
+				trigger.focus();
+			} else if (
+				props.searchable &&
+				event.target !== search2 &&
+				event.key.length === 1 &&
+				!event.ctrlKey &&
+				!event.metaKey
+			) {
+				search2.focus();
+			}
+		};
+		const onSearchInput = () => {
+			query2 = search2.value;
+			paintOptions();
+		};
+		const onFocusOut = (event) => {
+			if (
+				closePopup &&
+				!(event.relatedTarget instanceof Node && wrap.contains(event.relatedTarget))
+			)
+				close();
+		};
+		const paint2 = () => {
+			setText(caption, props.label);
+			caption.hidden = !props.label;
+			const current = props.options.find((option) => option.id === props.value);
+			setText(value, current?.label ?? props.placeholder ?? "Select");
+			value.dataset.empty = current ? "false" : "true";
+			trigger.disabled = Boolean(props.disabled);
+			if (closePopup) paintOptions();
+		};
+		trigger.addEventListener("click", onTriggerClick);
+		trigger.addEventListener("keydown", onTriggerKey);
+		popup.addEventListener("keydown", onPopupKey);
+		search2.addEventListener("input", onSearchInput);
+		wrap.addEventListener("focusout", onFocusOut);
+		paint2();
+		return {
+			update: (next) => {
+				props = { ...props, ...next };
+				paint2();
+			},
+			dispose: () => {
+				close();
+				trigger.removeEventListener("click", onTriggerClick);
+				trigger.removeEventListener("keydown", onTriggerKey);
+				popup.removeEventListener("keydown", onPopupKey);
+				search2.removeEventListener("input", onSearchInput);
+				wrap.removeEventListener("focusout", onFocusOut);
+				wrap.remove();
+			},
+		};
+	};
+
 	// node_modules/.pnpm/@openchamber+sdk@2.12.0/node_modules/@openchamber/sdk/dist/ui/badge.js
 	var applyTone = (node, tone2) => {
 		setAttr(node, "data-tone", tone2 && tone2 !== "neutral" ? tone2 : null);
@@ -3718,15 +3981,15 @@ ${GUEST_UI_LOOK_CSS}`;
 		let props = initial;
 		const node = el("span", "oc-sdk oc-sdk-badge");
 		root2.append(node);
-		const paint = () => {
+		const paint2 = () => {
 			setText(node, props.label);
 			applyTone(node, props.tone);
 		};
-		paint();
+		paint2();
 		return {
 			update: (next) => {
 				props = { ...props, ...next };
-				paint();
+				paint2();
 			},
 			dispose: () => {
 				node.remove();
@@ -3761,7 +4024,7 @@ ${GUEST_UI_LOOK_CSS}`;
 			node.textContent = text;
 			return node;
 		};
-		const paint = () => {
+		const paint2 = () => {
 			clearNode(list2);
 			setAttr(list2, "aria-label", props.ariaLabel);
 			if (props.items.length === 0) {
@@ -3806,11 +4069,11 @@ ${GUEST_UI_LOOK_CSS}`;
 			}
 		};
 		list2.addEventListener("keydown", onKeyDown);
-		paint();
+		paint2();
 		return {
 			update: (next) => {
 				props = { ...props, ...next };
-				paint();
+				paint2();
 			},
 			dispose: () => {
 				list2.removeEventListener("keydown", onKeyDown);
@@ -3824,14 +4087,14 @@ ${GUEST_UI_LOOK_CSS}`;
 		ensureStyle(UI_CSS);
 		let props = initial;
 		const shell = el("div", "oc-sdk oc-sdk-empty");
-		const title2 = el("h2", "oc-sdk-empty-title");
+		const title = el("h2", "oc-sdk-empty-title");
 		const body = el("p", "oc-sdk-empty-body");
 		const slot = el("div", "oc-sdk-empty-action");
-		shell.append(title2, body, slot);
+		shell.append(title, body, slot);
 		root2.append(shell);
 		let action = null;
-		const paint = () => {
-			setText(title2, props.title);
+		const paint2 = () => {
+			setText(title, props.title);
 			setText(body, props.body);
 			body.hidden = !props.body;
 			slot.hidden = !props.action;
@@ -3847,11 +4110,11 @@ ${GUEST_UI_LOOK_CSS}`;
 				action = mountButton(slot, { ...next, variant: "outline", size: "sm" });
 			}
 		};
-		paint();
+		paint2();
 		return {
 			update: (next) => {
 				props = { ...props, ...next };
-				paint();
+				paint2();
 			},
 			dispose: () => {
 				action?.dispose();
@@ -3867,20 +4130,20 @@ ${GUEST_UI_LOOK_CSS}`;
 		let props = initial;
 		const node = el("div", "oc-sdk oc-sdk-banner");
 		const text = el("div", "oc-sdk-banner-text");
-		const title2 = el("div", "oc-sdk-banner-title");
+		const title = el("div", "oc-sdk-banner-title");
 		const body = el("div", "oc-sdk-banner-body");
 		const slot = el("div", "oc-sdk-banner-action");
-		text.append(title2, body);
+		text.append(title, body);
 		node.append(text, slot);
 		root2.append(node);
 		let action = null;
-		const paint = () => {
+		const paint2 = () => {
 			node.dataset.tone = props.tone;
 			node.setAttribute(
 				"role",
 				props.tone === "error" || props.tone === "warning" ? "alert" : "status"
 			);
-			setText(title2, props.title);
+			setText(title, props.title);
 			setText(body, props.body);
 			body.hidden = !props.body;
 			slot.hidden = !props.action;
@@ -3896,11 +4159,11 @@ ${GUEST_UI_LOOK_CSS}`;
 				action = mountButton(slot, { ...next, variant: "outline", size: "xs" });
 			}
 		};
-		paint();
+		paint2();
 		return {
 			update: (next) => {
 				props = { ...props, ...next };
-				paint();
+				paint2();
 			},
 			dispose: () => {
 				action?.dispose();
@@ -3919,16 +4182,16 @@ ${GUEST_UI_LOOK_CSS}`;
 		const label = el("span");
 		node.append(label);
 		root2.append(node);
-		const paint = () => {
+		const paint2 = () => {
 			setText(label, props.label);
 			label.hidden = !props.label;
 			node.dataset.labeled = props.label ? "true" : "false";
 		};
-		paint();
+		paint2();
 		return {
 			update: (next) => {
 				props = { ...props, ...next };
-				paint();
+				paint2();
 			},
 			dispose: () => {
 				node.remove();
@@ -3936,12 +4199,18 @@ ${GUEST_UI_LOOK_CSS}`;
 		};
 	};
 
+	// logo.svg
+	var logo_default =
+		'<svg overflow="visible" viewBox="0 0 196.223 31.2864" fill="none" xmlns="http://www.w3.org/2000/svg">\n<path id="Vector" fill-rule="evenodd" clip-rule="evenodd" d="M126.699 8.30547C131.995 8.30547 135.36 11.02 135.48 15.1996H130.435C130.392 13.1515 128.957 12.0686 126.661 12.0686C124.365 12.0686 123.089 13.0732 123.089 14.744C123.089 16.1209 124.114 16.9981 126.165 17.2921L130.146 18.0025C134.127 18.6297 136.097 20.7171 136.097 24.1863C136.097 28.655 132.524 31.2864 126.945 31.2864C121.077 31.2864 117.63 28.361 117.63 24.0198H122.636V24.0146C122.68 26.1853 124.316 27.4792 126.945 27.4792C129.405 27.4792 130.845 26.4353 130.845 24.637C130.845 23.2993 130.026 22.4663 128.341 22.1723L124.114 21.3784C120.051 20.6679 118 18.6199 118 15.2389C118 10.8976 121.404 8.30549 126.699 8.30547ZM177.594 8.31506C181.04 8.31506 183.544 9.48626 184.733 11.1963C185.922 12.9064 186.375 14.5379 186.375 16.248V27.1896H189.249V30.8647H185.065C182.769 30.8647 181.907 30.0317 181.618 28.3167L181.575 27.4003H181.286C180.343 29.7377 177.594 31.2862 174.267 31.2862C170.002 31.2862 167.291 28.6548 167.291 24.4751C167.291 20.2955 170.329 17.625 175.211 17.6249H181.286V16.1648C181.286 13.6168 179.972 12.3674 177.348 12.3674C174.725 12.3674 173.367 13.4944 173.165 15.7092H168.158C168.529 10.9905 172.057 8.31508 177.594 8.31506ZM156.7 8.31036C162.116 8.31036 165.89 11.5297 166.549 16.4149H161.504C161.013 13.9111 159.126 12.5732 156.541 12.5732C153.301 12.5733 151.245 14.8275 151.245 18.1692V21.7216C151.245 25.0633 153.378 27.0233 156.541 27.0233C159.208 27.0233 161.095 25.4748 161.547 22.9709H166.588C165.972 28.1943 162.154 31.2816 156.575 31.2816C150.008 31.2816 146.07 26.896 146.07 19.835C146.07 16.2042 147.014 13.4014 148.944 11.3582C150.874 9.30998 153.46 8.31038 156.7 8.31036ZM37.7583 6.37505C41.2043 6.37505 44.4422 7.67224 46.88 10.0168C49.3175 12.3658 50.6588 15.4859 50.6588 18.8066C50.6588 22.1273 49.3175 25.2476 46.88 27.5966C44.4422 29.9457 41.2043 31.2381 37.7583 31.2381C33.956 31.2381 30.8061 29.9813 28.1324 27.4049C27.1751 26.4821 26.2731 25.3901 25.3296 23.9994C24.386 25.3901 23.4838 26.4821 22.5264 27.4049C19.8528 29.9857 16.7028 31.2381 12.9006 31.2381C9.45459 31.2381 6.21664 29.941 3.77897 27.5966C1.34134 25.2476 0 22.1273 0 18.8066C8.22433e-07 15.4859 1.34136 12.3658 3.77897 10.0168C6.21664 7.6678 9.45459 6.37505 12.9006 6.37505C16.7028 6.37505 19.8528 7.63219 22.5264 10.2085C23.4838 11.1312 24.386 12.2231 25.3296 13.6138C26.2731 12.2231 27.1751 11.1312 28.1324 10.2085C30.8061 7.62773 33.956 6.37505 37.7583 6.37505ZM66.4498 30.8649H61.1158V0.416494H66.4498V30.8649ZM83.7268 8.30547C88.6084 8.30553 91.2368 11.8139 91.2368 17.4537V30.8599H86.1096V17.9977C86.1096 14.4452 84.6318 12.6958 81.6373 12.6958C78.3157 12.6958 76.1781 15.3271 76.1781 19.2127V30.8649H71.0898V8.72686H75.562L76.1781 12.8183H76.5055C77.8582 9.93715 80.4869 8.30547 83.7268 8.30547ZM106.878 4.13544H101.337V8.73174H115.207V30.8649H110.118V12.9456H101.337V30.8649H96.2486V12.9456H92.1037V8.72686H96.2486V4.46887C96.2486 3.3419 96.3739 2.58719 96.8647 1.58761C97.3991 0.58313 98.7134 1.61281e-05 100.639 0H106.878V4.13544ZM143.567 30.8649H138.522V8.72686H143.567V30.8649ZM196.223 30.8649H191.178V0H196.223V30.8649ZM176.039 20.9275C173.742 20.9275 172.428 22.0154 172.428 23.5589V24.5632L172.423 24.5586C172.424 26.352 173.776 27.2728 175.913 27.2728C179.197 27.2728 181.291 25.1023 181.291 21.8879V20.9275H176.039ZM37.7536 11.6437C35.4131 11.6437 33.6323 12.3479 31.9856 13.9347C30.7274 15.1471 29.6913 16.7072 28.4515 18.8111C29.6913 20.9149 30.7274 22.4751 31.9856 23.6874C33.6323 25.2699 35.4085 25.9785 37.7536 25.9785C38.7341 25.9785 39.6917 25.7912 40.6029 25.4302C41.5095 25.0737 42.3237 24.5476 43.0175 23.8789C43.7113 23.206 44.2525 22.4261 44.6272 21.5523C45.0065 20.6743 45.196 19.7515 45.196 18.8066L45.1916 18.8111C45.1916 17.8661 44.9973 16.9434 44.6226 16.0698C44.2479 15.1962 43.7067 14.4118 43.0129 13.7432C42.3191 13.0746 41.5049 12.5487 40.5985 12.1876C39.6919 11.8266 38.7341 11.6437 37.7536 11.6437ZM12.9006 11.6392C10.944 11.6392 9.02897 12.4059 7.64131 13.7387C6.23518 15.0892 5.4628 16.8944 5.4628 18.8066C5.4628 20.7187 6.23516 22.5196 7.64131 23.8747C9.04284 25.2296 10.9116 25.9739 12.9006 25.9739C15.2411 25.9739 17.0221 25.2699 18.6688 23.683C19.9269 22.4705 20.9629 20.9105 22.2025 18.8066C20.9629 16.7027 19.9269 15.1426 18.6688 13.9302C17.0267 12.3479 15.2458 11.6392 12.9006 11.6392ZM115.207 5.59562H110.118V0H115.207V5.59562ZM143.567 5.59562H138.522V0H143.567V5.59562Z" fill="currentColor"/>\n</svg>\n';
+
 	// panel/main.ts
 	var host = connectHost();
 	var root = document.querySelector("#root");
+	var SETTINGS_LOCATION = "Settings \u2192 Integrations \u2192 Infisical";
 	var connected = false;
 	var projectId = "";
-	var environment = "dev";
+	var configuredEnvironment = "dev";
+	var activeEnvironment = "dev";
 	var secretPath = "/";
 	var secrets = [];
 	var query = "";
@@ -3960,18 +4229,20 @@ ${GUEST_UI_LOOK_CSS}`;
 	var headerRoot = document.createElement("div");
 	var statusRoot = document.createElement("div");
 	var noticeRoot = document.createElement("div");
+	var connectRoot = document.createElement("div");
+	var toolbarRoot = document.createElement("div");
 	var searchRoot = document.createElement("div");
 	var listRoot = document.createElement("div");
 	var detailRoot = document.createElement("div");
 	var createRoot = document.createElement("div");
 	var headerRow = document.createElement("div");
 	headerRow.className = "row";
-	var title = document.createElement("strong");
-	title.textContent = "Infisical";
-	title.className = "grow";
+	var logoHost = document.createElement("div");
+	logoHost.className = "logo grow";
+	logoHost.innerHTML = logo_default;
 	var badgeRoot = document.createElement("span");
 	var refreshRoot = document.createElement("span");
-	headerRow.append(title, badgeRoot, refreshRoot);
+	headerRow.append(logoHost, badgeRoot, refreshRoot);
 	headerRoot.append(headerRow);
 	var badge = mountBadge(badgeRoot, { label: "Not connected", tone: "neutral" });
 	var refresh = mountButton(refreshRoot, {
@@ -4000,6 +4271,7 @@ ${GUEST_UI_LOOK_CSS}`;
 		emptyText: "No secrets",
 		ariaLabel: "Infisical secrets",
 	});
+	var environmentSelect = null;
 	var errorText2 = (error) => {
 		if (error instanceof HostRequestError) return `${error.code}: ${error.message}`;
 		return error instanceof Error ? error.message : String(error);
@@ -4025,10 +4297,14 @@ ${GUEST_UI_LOOK_CSS}`;
 		}
 		return result.body ? JSON.parse(result.body) : null;
 	};
-	var scope = () => ({ projectId, environment, secretPath });
+	var scope = () => ({ projectId, environment: activeEnvironment, secretPath });
+	var environmentOptions = () =>
+		[.../* @__PURE__ */ new Set([configuredEnvironment, "dev", "staging", "prod"])]
+			.filter(Boolean)
+			.map((id) => ({ id, label: id }));
 	var load = async () => {
 		if (!connected || !projectId) {
-			paintStatus();
+			paint();
 			return;
 		}
 		const current = ++generation;
@@ -4046,9 +4322,10 @@ ${GUEST_UI_LOOK_CSS}`;
 			status = { kind: "ready", at: /* @__PURE__ */ new Date().toLocaleTimeString() };
 		} catch (error) {
 			if (current !== generation) return;
+			secrets = [];
 			status = { kind: "error", message: errorText2(error) };
 		}
-		paintAll();
+		paint();
 	};
 	var mutate = async (label, operation) => {
 		if (busy) return false;
@@ -4074,7 +4351,7 @@ ${GUEST_UI_LOOK_CSS}`;
 		if (!name || !newValue) return;
 		const ok = await mutate(`Created ${name}`, () =>
 			api("POST", `/api/v4/secrets/${encodeURIComponent(name)}`, {
-				body: { projectId, environment, secretValue: newValue },
+				body: { projectId, environment: activeEnvironment, secretValue: newValue },
 			})
 		);
 		if (!ok) return;
@@ -4084,7 +4361,6 @@ ${GUEST_UI_LOOK_CSS}`;
 		createValue.update({ value: "" });
 		selected = name;
 		await load();
-		paintDetail();
 	};
 	var updateSecret = async () => {
 		if (!selected || !updateValue) return;
@@ -4094,7 +4370,7 @@ ${GUEST_UI_LOOK_CSS}`;
 			api("PATCH", `/api/v4/secrets/${encodeURIComponent(name)}`, {
 				body: {
 					projectId,
-					environment,
+					environment: activeEnvironment,
 					secretPath: secret?.secretPath ?? secretPath,
 					secretValue: updateValue,
 				},
@@ -4111,22 +4387,33 @@ ${GUEST_UI_LOOK_CSS}`;
 		const secret = secrets.find((item) => item.secretKey === name);
 		const ok = await mutate(`Deleted ${name}`, () =>
 			api("DELETE", `/api/v4/secrets/${encodeURIComponent(name)}`, {
-				query: { projectId, environment, secretPath: secret?.secretPath ?? secretPath },
+				query: {
+					projectId,
+					environment: activeEnvironment,
+					secretPath: secret?.secretPath ?? secretPath,
+				},
 			})
 		);
 		if (!ok) return;
 		selected = null;
 		confirmDelete = false;
 		await load();
-		paintDetail();
 	};
 	var sendToChat = async (names) => {
 		if (names.length === 0) return;
 		await host.compose({
-			text: `Update OpenChamber environment variables from Infisical (project ${projectId || "(set Project ID)"}, environment ${environment}, path ${secretPath}): ${names.join(", ")}. Use the infisical skill. Ask for values only through the secret card, never in chat, and do not write environment.json directly.`,
+			text: `Update OpenChamber environment variables from Infisical (project ${projectId || "(set Project ID)"}, environment ${activeEnvironment}, path ${secretPath}): ${names.join(", ")}. Use the infisical skill. Ask for values only through the secret card, never in chat, and do not write environment.json directly.`,
 		});
 		await host.toast({ kind: "info", message: "Sent to the chat box" });
 	};
+	var setupSteps = () =>
+		[
+			"Connect Infisical:",
+			`1. Open ${SETTINGS_LOCATION}.`,
+			"2. Paste an Infisical access token and choose Connect.",
+			"3. Set the Project ID, environment, and folder path.",
+			"4. Reload this panel.",
+		].join("\n");
 	var attachSecret = async (name) => {
 		await host.attach({
 			providerId: "infisical-secrets",
@@ -4142,15 +4429,7 @@ ${GUEST_UI_LOOK_CSS}`;
 			tone: connected ? "success" : "neutral",
 		});
 		refresh.update({ loading: busy || status.kind === "loading" });
-		if (!connected) return;
-		if (!projectId) {
-			mountBanner(statusRoot, {
-				tone: "warning",
-				title: "Project ID missing",
-				body: "Open Settings \u2192 Integrations \u2192 Infisical and set the Project ID.",
-			});
-			return;
-		}
+		if (!connected || !projectId) return;
 		if (status.kind === "loading") {
 			mountBadge(statusRoot, { label: "Loading\u2026", tone: "info" });
 			return;
@@ -4166,8 +4445,8 @@ ${GUEST_UI_LOOK_CSS}`;
 		mountBadge(statusRoot, {
 			label:
 				status.kind === "ready"
-					? `${secrets.length} secrets \xB7 ${status.at}`
-					: `${secrets.length} secrets`,
+					? `${secrets.length} secrets \xB7 ${activeEnvironment} \xB7 ${status.at}`
+					: `${secrets.length} secrets \xB7 ${activeEnvironment}`,
 			tone: "neutral",
 		});
 	};
@@ -4182,7 +4461,7 @@ ${GUEST_UI_LOOK_CSS}`;
 			.map((secret) => ({
 				id: secret.secretKey,
 				title: secret.secretKey,
-				subtitle: secret.secretPath ?? void 0,
+				subtitle: [secret.secretPath || "/", secret.type].filter(Boolean).join(" \xB7 "),
 				meta: secret.updatedAt ? new Date(secret.updatedAt).toLocaleDateString() : void 0,
 			}));
 		list.update({ items, selectedId: selected });
@@ -4206,7 +4485,13 @@ ${GUEST_UI_LOOK_CSS}`;
 		name.className = "grow mono";
 		heading.append(name);
 		mountBadge(heading, { label: `v${secret?.version ?? "?"}`, tone: "neutral" });
+		mountBadge(heading, { label: activeEnvironment, tone: "info" });
 		detailRoot.append(heading);
+		const masked = document.createElement("div");
+		masked.className = "masked mono";
+		masked.textContent =
+			"\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022 (hidden; the panel never reads values)";
+		detailRoot.append(masked);
 		const actions = document.createElement("div");
 		actions.className = "row";
 		mountButton(actions, {
@@ -4257,9 +4542,80 @@ ${GUEST_UI_LOOK_CSS}`;
 			},
 		});
 	};
-	var paintAll = () => {
+	var paintConnect = () => {
+		connectRoot.replaceChildren();
+		if (connected && projectId) return;
+		mountBanner(connectRoot, {
+			tone: connected ? "warning" : "info",
+			title: connected ? "Project ID missing" : "Connect Infisical",
+			body: connected
+				? `Set the Project ID in ${SETTINGS_LOCATION}.`
+				: `Add an Infisical access token in ${SETTINGS_LOCATION}, then set the Project ID.`,
+		});
+		const steps = document.createElement("ol");
+		steps.className = "steps";
+		for (const line of [
+			`Open ${SETTINGS_LOCATION}.`,
+			"Paste an Infisical access token and connect the account.",
+			"Set the Project ID, environment slug, and folder path.",
+			"Reload this panel.",
+		]) {
+			const item = document.createElement("li");
+			item.textContent = line;
+			steps.append(item);
+		}
+		connectRoot.append(steps);
+		const actions = document.createElement("div");
+		actions.className = "row";
+		mountButton(actions, {
+			label: "Copy setup steps",
+			variant: "outline",
+			size: "xs",
+			onClick: () => void host.writeClipboard(setupSteps()),
+		});
+		mountButton(actions, {
+			label: "Ask the agent for help",
+			variant: "secondary",
+			size: "xs",
+			onClick: () =>
+				void host.compose({
+					text: `Help me connect the Infisical extension in OpenChamber. The panel says: ${connected ? "Project ID missing" : "Not connected"}. Walk me through ${SETTINGS_LOCATION} without asking for secret values in chat.`,
+				}),
+		});
+		connectRoot.append(actions);
+	};
+	var paintToolbar = () => {
+		if (!environmentSelect) {
+			environmentSelect = mountSelect(toolbarRoot, {
+				label: "Environment",
+				value: activeEnvironment,
+				options: environmentOptions(),
+				onChange: (id) => {
+					activeEnvironment = id;
+					environmentSelect?.update({ value: id });
+					selected = null;
+					void load();
+				},
+			});
+			return;
+		}
+		environmentSelect.update({ value: activeEnvironment, options: environmentOptions() });
+	};
+	var paint = () => {
 		paintStatus();
 		paintNotice();
+		const ready = connected && Boolean(projectId);
+		connectRoot.hidden = ready;
+		toolbarRoot.hidden = !ready;
+		searchRoot.hidden = !ready;
+		listRoot.hidden = !ready;
+		detailRoot.hidden = !ready;
+		createRoot.hidden = !ready;
+		if (!ready) {
+			paintConnect();
+			return;
+		}
+		paintToolbar();
 		paintList();
 		paintDetail();
 	};
@@ -4294,20 +4650,31 @@ ${GUEST_UI_LOOK_CSS}`;
 		applyHostReady(ctx, document.documentElement);
 		if (mounted) return;
 		mounted = true;
-		root.append(headerRoot, statusRoot, noticeRoot, searchRoot, listRoot, detailRoot, createRoot);
+		root.append(
+			headerRoot,
+			statusRoot,
+			noticeRoot,
+			connectRoot,
+			toolbarRoot,
+			searchRoot,
+			listRoot,
+			detailRoot,
+			createRoot
+		);
 		mountCreate();
-		paintAll();
+		paint();
 	});
 	host.onConnection((connection) => {
 		const changed = connection.connected !== connected;
 		connected = connection.connected;
 		if (changed) void load();
-		else paintStatus();
+		else paint();
 	});
 	host.onSettings((next) => {
 		projectId = (next["project-id"] ?? "").trim();
-		environment = (next["environment"] ?? "").trim() || "dev";
+		configuredEnvironment = (next["environment"] ?? "").trim() || "dev";
 		secretPath = (next["secret-path"] ?? "").trim() || "/";
+		activeEnvironment = configuredEnvironment;
 		void load();
 	});
 })();

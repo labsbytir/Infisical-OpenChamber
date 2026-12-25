@@ -6,7 +6,9 @@ It lists the secrets of an Infisical project, creates and updates their values, 
 
 ## Features
 
-- **Panel on the rail** with connection state, secret count, last refresh, and request errors.
+- **Panel on the rail** with the Infisical logo, connection state, secret count, last refresh, and request errors.
+- **Connect screen** that points to the account card in Settings → Integrations when no token is connected.
+- **Environment switch** to browse `dev`, `staging`, `prod`, or the configured environment.
 - **Metadata-only listing** (`viewSecretValue=false`): names, paths, versions, and update dates.
 - **Create, update, delete** secrets in the configured project, environment, and folder.
 - **Copy name**, **attach to chat**, or **send to chat for environment work**.
@@ -66,6 +68,10 @@ Project layout:
 | `panel/index.html` | Panel entry                               |
 | `panel/main.ts`    | Panel source                              |
 | `panel/main.js`    | Built IIFE bundle loaded by OpenChamber   |
+
+## Branding
+
+The Infisical name and logo belong to Infisical, Inc. They are used here only to identify the service this extension connects to. This extension is not affiliated with or endorsed by Infisical.
 
 ## License
 

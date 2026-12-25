@@ -10,7 +10,7 @@
 		},
 		"id": "infisical-secrets",
 		"name": "Infisical",
-		"icon": "key-2",
+		"icon": "icon.svg",
 		"contributes": {
 			"panel": {
 				"entry": "panel/index.html",
@@ -41,7 +41,7 @@
 		}
 	},
 	"scripts": {
-		"build": "esbuild panel/main.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/main.js",
+		"build": "esbuild panel/main.ts --bundle --format=iife --platform=browser --target=es2022 --loader:.svg=text --outfile=panel/main.js",
 		"typecheck": "tsc --noEmit",
 		"check": "pnpm typecheck && pnpm build",
 		"format": "prettier --write .",
