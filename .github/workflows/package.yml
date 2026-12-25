@@ -1,0 +1,55 @@
+name: Package extension
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: package-extension
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm exec openchamber-guest-check
+      - name: Package installable files
+        run: |
+          STAGE=dist/infisical-openchamber
+          mkdir -p "$STAGE/panel"
+          cp package.json icon.svg logo.svg README.md "$STAGE/"
+          cp panel/index.html panel/main.js "$STAGE/panel/"
+          cd dist
+          zip -r infisical-openchamber.zip infisical-openchamber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: infisical-openchamber
+          path: dist/infisical-openchamber.zip
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/infisical-openchamber.zip --clobber
+          else
+            gh release create "$TAG" dist/infisical-openchamber.zip \
+              --title "$TAG" \
+              --notes "Infisical-OpenChamber $TAG" \
+              --target "$GITHUB_SHA"
+          fi
