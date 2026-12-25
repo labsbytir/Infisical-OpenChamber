@@ -4208,6 +4208,7 @@ ${GUEST_UI_LOOK_CSS}`;
 	var root = document.querySelector("#root");
 	var TOKEN_LOCATION = "Settings \u2192 Integrations \u2192 Infisical";
 	var PROJECT_LOCATION = "Settings \u2192 Extensions \u2192 Infisical";
+	var ENV_FILE = "~/.config/openchamber/environment.json";
 	var connected = false;
 	var projectId = "";
 	var configuredEnvironment = "dev";
@@ -4227,6 +4228,8 @@ ${GUEST_UI_LOOK_CSS}`;
 	var createName;
 	var createValue;
 	var updateField;
+	var envNames = /* @__PURE__ */ new Set();
+	var envError = null;
 	var headerRoot = document.createElement("div");
 	var statusRoot = document.createElement("div");
 	var noticeRoot = document.createElement("div");
@@ -4299,6 +4302,75 @@ ${GUEST_UI_LOOK_CSS}`;
 		return result.body ? JSON.parse(result.body) : null;
 	};
 	var scope = () => ({ projectId, environment: activeEnvironment, secretPath });
+	var readEnvironmentFile = async () => {
+		try {
+			const { content } = await host.readFile(ENV_FILE);
+			const parsed = JSON.parse(content);
+			if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || parsed.version !== 1) {
+				throw new Error("environment.json has an unexpected shape; nothing was changed");
+			}
+			return parsed;
+		} catch (error) {
+			if (error instanceof HostRequestError && error.code === "NOT_FOUND") {
+				return { version: 1 };
+			}
+			throw error;
+		}
+	};
+	var refreshEnvNames = async () => {
+		try {
+			const document2 = await readEnvironmentFile();
+			envNames = new Set(Object.keys(document2.user?.variables ?? {}));
+			envError = null;
+		} catch (error) {
+			envNames = /* @__PURE__ */ new Set();
+			envError = errorText2(error);
+		}
+		paintList();
+		paintDetail();
+	};
+	var writeEnvironmentVariables = async (changes) => {
+		const document2 = await readEnvironmentFile();
+		const variables = { ...(document2.user?.variables ?? {}) };
+		for (const [name, value] of Object.entries(changes)) {
+			if (value === null) delete variables[name];
+			else variables[name] = value;
+		}
+		const user = { ...(document2.user ?? {}) };
+		if (Object.keys(variables).length > 0) user.variables = variables;
+		else delete user.variables;
+		const next = { ...document2, version: 1 };
+		if (Object.keys(user).length > 0) next.user = user;
+		else delete next.user;
+		await host.writeFile(
+			ENV_FILE,
+			`${JSON.stringify(next, null, 2)}
+`
+		);
+		envNames = new Set(Object.keys(variables));
+		envError = null;
+	};
+	var setEnvVar = async () => {
+		if (!selected) return;
+		const name = selected;
+		const ok = await mutate(`Set ${name} in environment variables`, async () => {
+			const data = await api("GET", `/api/v4/secrets/${encodeURIComponent(name)}`, {
+				query: { ...scope(), viewSecretValue: "true" },
+			});
+			const value = data?.secret?.secretValue;
+			if (typeof value !== "string") throw new Error("Infisical returned no value");
+			await writeEnvironmentVariables({ [name]: value });
+		});
+		if (ok) paint();
+	};
+	var removeEnvVar = async () => {
+		if (!selected) return;
+		const name = selected;
+		const ok = await mutate(`Removed ${name} from environment variables`, () =>
+			writeEnvironmentVariables({ [name]: null })
+		);
+		if (ok) paint();
+	};
 	var environmentOptions = () =>
 		[.../* @__PURE__ */ new Set([configuredEnvironment, "dev", "staging", "prod"])]
 			.filter(Boolean)
@@ -4463,6 +4535,7 @@ ${GUEST_UI_LOOK_CSS}`;
 				title: secret.secretKey,
 				subtitle: [secret.secretPath || "/", secret.type].filter(Boolean).join(" \xB7 "),
 				meta: secret.updatedAt ? new Date(secret.updatedAt).toLocaleDateString() : void 0,
+				...(envNames.has(secret.secretKey) ? { badge: { label: "env", tone: "success" } } : {}),
 			}));
 		list.update({ items, selectedId: selected });
 	};
@@ -4513,6 +4586,32 @@ ${GUEST_UI_LOOK_CSS}`;
 			onClick: () => void sendToChat(selected ? [selected] : []),
 		});
 		detailRoot.append(actions);
+		const envRow = document.createElement("div");
+		envRow.className = "row";
+		const inEnv = envNames.has(selected);
+		mountBadge(envRow, {
+			label: inEnv ? "in environment" : "not in environment",
+			tone: inEnv ? "success" : "neutral",
+		});
+		mountButton(envRow, {
+			label: inEnv ? "Remove from env vars" : "Set as env var",
+			variant: inEnv ? "outline" : "secondary",
+			size: "xs",
+			onClick: () => void (inEnv ? removeEnvVar() : setEnvVar()),
+		});
+		detailRoot.append(envRow);
+		const envHint = document.createElement("div");
+		envHint.className = "muted";
+		envHint.textContent =
+			"Writes Settings \u2192 General \u2192 Environment variables. Restart OpenCode from Settings to apply.";
+		detailRoot.append(envHint);
+		if (envError) {
+			mountBanner(detailRoot, {
+				tone: "warning",
+				title: "Environment file unavailable",
+				body: envError,
+			});
+		}
 		updateField = mountTextField(detailRoot, {
 			label: "New value",
 			value: "",
@@ -4662,6 +4761,7 @@ ${GUEST_UI_LOOK_CSS}`;
 		);
 		mountCreate();
 		paint();
+		void refreshEnvNames();
 	});
 	host.onConnection((connection) => {
 		const changed = connection.connected !== connected;

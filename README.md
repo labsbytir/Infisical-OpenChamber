@@ -16,12 +16,14 @@ It lists the secrets of an Infisical project, creates and updates their values, 
 
 ## Environment variables
 
-OpenChamber's extension API has no method for writing environment variables. The supported paths are:
+The panel can write user-level environment variables into OpenChamber's documented store, `~/.config/openchamber/environment.json`, through the extension Files API. The manifest declares that exact path, and OpenChamber shows it in the install permission dialog.
 
-- **Settings → General → Environment variables** for values OpenCode should always have.
-- **Runtime injection** for one command, for example `infisical secrets-manager run -- <command>`.
+- A secret already in the file is badged `env` in the list.
+- **Set as env var** reads that secret's value from Infisical and merges it into `user.variables`, preserving every other entry, including saved secrets and project entries.
+- **Remove from env vars** deletes only that name from `user.variables`.
+- Writes are atomic (the host writes a temporary file and renames it), and the file is never overwritten with invalid content: an unreadable or unexpected file stops the write.
 
-The panel's **Send to chat for env** button prepares that request in the chat so an agent can guide the step through OpenChamber's private secret card. The extension never edits `environment.json`.
+Restart OpenCode from OpenChamber's Settings after a change so it picks up the new variables. For one command without persisting anything, use runtime injection with `infisical secrets-manager run -- <command>` instead.
 
 ## Install
 
