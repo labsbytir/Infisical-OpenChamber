@@ -528,18 +528,31 @@ const paintConnect = (): void => {
 			? `Set the Project ID in ${PROJECT_LOCATION}.`
 			: `Add an Infisical access token in ${TOKEN_LOCATION}, then set the Project ID.`,
 	});
-	const steps = document.createElement("ol");
-	steps.className = "steps";
-	for (const line of [
-		`Open ${TOKEN_LOCATION} and paste an access token.`,
-		`Open ${PROJECT_LOCATION} and set the Project ID, environment slug, and folder path.`,
-		"Reload this panel.",
-	]) {
-		const item = document.createElement("li");
-		item.textContent = line;
-		steps.append(item);
-	}
-	connectRoot.append(steps);
+	const checkRow = (ok: boolean, text: string): HTMLElement => {
+		const row = document.createElement("div");
+		row.className = "check";
+		const mark = document.createElement("span");
+		mark.className = ok ? "mark ok" : "mark missing";
+		mark.textContent = ok ? "✓" : "✗";
+		const label = document.createElement("span");
+		label.textContent = text;
+		row.append(mark, label);
+		return row;
+	};
+	const checklist = document.createElement("div");
+	checklist.className = "checklist";
+	checklist.append(
+		checkRow(
+			connected,
+			connected ? "API token connected" : `API token missing · ${TOKEN_LOCATION}`
+		),
+		checkRow(
+			Boolean(projectId),
+			projectId ? `Project ID set · ${projectId}` : `Project ID missing · ${PROJECT_LOCATION}`
+		),
+		checkRow(true, `Environment ${activeEnvironment} · folder ${secretPath}`)
+	);
+	connectRoot.append(checklist);
 	const actions = document.createElement("div");
 	actions.className = "row";
 	mountButton(actions, {

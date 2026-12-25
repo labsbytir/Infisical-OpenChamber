@@ -1,6 +1,6 @@
 {
 	"name": "infisical-openchamber",
-	"version": "1.3.0",
+	"version": "1.4.0",
 	"private": true,
 	"type": "module",
 	"openchamber": {
@@ -25,17 +25,17 @@
 					"fields": [
 						{
 							"id": "project-id",
-							"label": "Project ID",
+							"label": "Project ID (Infisical → project → Settings → General)",
 							"type": "text"
 						},
 						{
 							"id": "environment",
-							"label": "Environment slug (default dev)",
+							"label": "Environment slug: dev, staging, prod… (blank = dev)",
 							"type": "text"
 						},
 						{
 							"id": "secret-path",
-							"label": "Folder path (default /)",
+							"label": "Folder path inside the environment (/ = all)",
 							"type": "text"
 						}
 					]

@@ -4651,18 +4651,33 @@ ${GUEST_UI_LOOK_CSS}`;
 				? `Set the Project ID in ${PROJECT_LOCATION}.`
 				: `Add an Infisical access token in ${TOKEN_LOCATION}, then set the Project ID.`,
 		});
-		const steps = document.createElement("ol");
-		steps.className = "steps";
-		for (const line of [
-			`Open ${TOKEN_LOCATION} and paste an access token.`,
-			`Open ${PROJECT_LOCATION} and set the Project ID, environment slug, and folder path.`,
-			"Reload this panel.",
-		]) {
-			const item = document.createElement("li");
-			item.textContent = line;
-			steps.append(item);
-		}
-		connectRoot.append(steps);
+		const checkRow = (ok, text) => {
+			const row = document.createElement("div");
+			row.className = "check";
+			const mark = document.createElement("span");
+			mark.className = ok ? "mark ok" : "mark missing";
+			mark.textContent = ok ? "\u2713" : "\u2717";
+			const label = document.createElement("span");
+			label.textContent = text;
+			row.append(mark, label);
+			return row;
+		};
+		const checklist = document.createElement("div");
+		checklist.className = "checklist";
+		checklist.append(
+			checkRow(
+				connected,
+				connected ? "API token connected" : `API token missing \xB7 ${TOKEN_LOCATION}`
+			),
+			checkRow(
+				Boolean(projectId),
+				projectId
+					? `Project ID set \xB7 ${projectId}`
+					: `Project ID missing \xB7 ${PROJECT_LOCATION}`
+			),
+			checkRow(true, `Environment ${activeEnvironment} \xB7 folder ${secretPath}`)
+		);
+		connectRoot.append(checklist);
 		const actions = document.createElement("div");
 		actions.className = "row";
 		mountButton(actions, {

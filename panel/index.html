@@ -12,11 +12,13 @@
 			#root {
 				height: 100%;
 				box-sizing: border-box;
-				padding: 12px;
+				padding: 14px;
 				display: flex;
 				flex-direction: column;
-				gap: 10px;
+				gap: 12px;
 				overflow: auto;
+				font-size: max(1rem, 14px);
+				line-height: 1.5;
 			}
 			.row {
 				display: flex;
@@ -46,18 +48,32 @@
 				color: inherit;
 			}
 			.logo svg {
-				height: 24px;
+				height: 26px;
 				width: auto;
 				display: block;
 			}
-			.steps {
-				margin: 0;
-				padding-left: 20px;
-				font-size: 0.95rem;
-				line-height: 1.7;
+			.checklist {
+				display: flex;
+				flex-direction: column;
+				gap: 8px;
+			}
+			.check {
+				display: flex;
+				gap: 8px;
+				align-items: baseline;
+				font-size: max(1rem, 14px);
+			}
+			.mark {
+				font-family: var(--oc-font-mono, ui-monospace, monospace);
+			}
+			.mark.ok {
+				color: var(--oc-success, #2f9e6e);
+			}
+			.mark.missing {
+				color: var(--oc-warning, #d18b00);
 			}
 			.masked {
-				font-size: 0.9rem;
+				font-size: max(1rem, 14px);
 				opacity: 0.75;
 				overflow-wrap: anywhere;
 			}
