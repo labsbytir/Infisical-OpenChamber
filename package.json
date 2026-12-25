@@ -1,0 +1,60 @@
+{
+	"name": "@tirlabs/openchamber-infisical",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"openchamber": {
+		"apiVersion": 1,
+		"engines": {
+			"openchamber": ">=2.12.0"
+		},
+		"id": "infisical-secrets",
+		"name": "Infisical",
+		"icon": "key-2",
+		"contributes": {
+			"panel": {
+				"entry": "panel/index.html",
+				"mobile": true
+			},
+			"integration": {
+				"name": "Infisical",
+				"description": "List, create, update, and delete secrets in an Infisical project.",
+				"token": {
+					"apiOrigin": "https://app.infisical.com",
+					"scheme": "bearer"
+				},
+				"settings": [
+					{
+						"id": "project-id",
+						"label": "Project ID"
+					},
+					{
+						"id": "environment",
+						"label": "Environment slug (default dev)"
+					},
+					{
+						"id": "secret-path",
+						"label": "Folder path (default /)"
+					}
+				]
+			}
+		}
+	},
+	"scripts": {
+		"build": "esbuild panel/main.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=panel/main.js",
+		"typecheck": "tsc --noEmit",
+		"check": "pnpm typecheck && pnpm build",
+		"format": "prettier --write .",
+		"prepare": "husky"
+	},
+	"dependencies": {
+		"@openchamber/sdk": "2.12.0"
+	},
+	"devDependencies": {
+		"esbuild": "0.28.2",
+		"husky": "9.1.7",
+		"lint-staged": "17.7.0",
+		"prettier": "3.10.2",
+		"typescript": "^7.0.2"
+	}
+}

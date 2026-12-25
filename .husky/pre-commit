@@ -1,0 +1,3 @@
+pnpm exec lint-staged
+pnpm check
+pnpm exec openchamber-guest-check
