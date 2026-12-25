@@ -1,45 +1,72 @@
-# Infisical extension for OpenChamber
+# Infisical-OpenChamber
 
-A rail panel that lists an Infisical project's secrets, creates and updates their values, deletes them with a two-step confirmation, and shows connection/sync status. It is an OpenChamber extension, not an OpenCode plugin.
+An [OpenChamber](https://openchamber.dev) extension that brings [Infisical](https://infisical.com) secrets into the OpenChamber panel rail.
 
-## What it can and cannot do
+It lists the secrets of an Infisical project, creates and updates their values, deletes them with a two-step confirmation, and shows connection and refresh status. Secret values are never displayed.
 
-Can:
+## Features
 
-- List secret names and metadata; values are never requested or displayed.
-- Create a secret, update its value, delete it, copy its name, attach it to the chat, or send it to the chat for environment-variable work.
-- Show connection state, secret count, last refresh time, and request errors.
+- **Panel on the rail** with connection state, secret count, last refresh, and request errors.
+- **Metadata-only listing** (`viewSecretValue=false`): names, paths, versions, and update dates.
+- **Create, update, delete** secrets in the configured project, environment, and folder.
+- **Copy name**, **attach to chat**, or **send to chat for environment work**.
+- **Token kept by OpenChamber**: the page never receives the Infisical token.
 
-Cannot:
+## Environment variables
 
-- Write OpenChamber environment variables. The documented Host API has no environment-variable method; **Settings → General → Environment variables** (or runtime injection with `infisical run`) is the supported path. The panel's **Send to chat for env** button prepares the request in the chat so the agent can guide that step through the secret card. It never edits `environment.json`.
+OpenChamber's extension API has no method for writing environment variables. The supported paths are:
+
+- **Settings → General → Environment variables** for values OpenCode should always have.
+- **Runtime injection** for one command, for example `infisical secrets-manager run -- <command>`.
+
+The panel's **Send to chat for env** button prepares that request in the chat so an agent can guide the step through OpenChamber's private secret card. The extension never edits `environment.json`.
 
 ## Install
 
-1. Build: `pnpm install && pnpm check`.
+1. Build the panel:
+
+   ```bash
+   pnpm install
+   pnpm check
+   ```
+
 2. In OpenChamber, open **Settings → Extensions** and add the absolute path of this folder.
-3. Approve the permissions. The panel appears on the rail.
+3. Approve the permissions. The extension appears on the panel rail.
 4. Open **Settings → Integrations → Infisical** and fill in:
    - **API token**: an Infisical access token (machine identity Token Auth or a user token).
    - **Project ID**: the Infisical project to manage.
    - **Environment slug**: defaults to `dev`.
    - **Folder path**: defaults to `/`.
 
-The token stays in OpenChamber and never reaches the extension page.
+The token is stored by OpenChamber and is attached to requests by the host. It never reaches the extension page.
 
-## Security notes
+## Security
 
-- The panel never reads secret values (`viewSecretValue=false`).
+- The panel never requests secret values.
 - Values typed into the create/update fields go only to Infisical through `host.request`; they are not logged, attached, or sent to the model.
-- Delete requires pressing the destructive button twice.
-- The integration's `apiOrigin` is locked to `https://app.infisical.com`; the page cannot call another origin.
+- Deleting a secret requires pressing the destructive button twice.
+- The integration's `apiOrigin` is fixed to `https://app.infisical.com`; the page cannot call another origin.
+- No credentials belong in this repository. Keep `.env` files local; they are gitignored.
 
 ## Development
 
 ```bash
 pnpm install
-pnpm check        # typecheck + IIFE bundle
+pnpm check
 pnpm exec openchamber-guest-check
 ```
 
-The installable files are `package.json`, `panel/index.html`, and the built `panel/main.js`. OpenChamber never compiles TypeScript, so rebuild before reinstalling.
+OpenChamber loads the built `panel/main.js`, not TypeScript. Rebuild before reinstalling the folder.
+
+Project layout:
+
+| Path               | Purpose                                   |
+| ------------------ | ----------------------------------------- |
+| `package.json`     | npm metadata and the OpenChamber manifest |
+| `panel/index.html` | Panel entry                               |
+| `panel/main.ts`    | Panel source                              |
+| `panel/main.js`    | Built IIFE bundle loaded by OpenChamber   |
+
+## License
+
+No license has been chosen yet. Add one before distributing the extension.
