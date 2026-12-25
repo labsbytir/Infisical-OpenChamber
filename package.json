@@ -1,6 +1,6 @@
 {
 	"name": "infisical-openchamber",
-	"version": "1.5.2",
+	"version": "1.6.0",
 	"private": true,
 	"type": "module",
 	"openchamber": {
@@ -19,6 +19,7 @@
 			"filesystem": [
 				"~/.config/openchamber/environment.json"
 			],
+			"skills": "skills",
 			"settings": [
 				{
 					"title": "Infisical project",

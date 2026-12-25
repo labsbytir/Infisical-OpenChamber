@@ -13,6 +13,7 @@ It lists the secrets of an Infisical project, creates and updates their values, 
 - **Create, update, delete** secrets in the configured project, environment, and folder.
 - **Copy name**, **attach to chat**, or **send to chat for environment work**.
 - **Token kept by OpenChamber**: the page never receives the Infisical token.
+- **Bundled Infisical skill**: while the extension is on, agents get a skill for Infisical MCP tools, pushing saved secrets into Infisical, and injecting Infisical values into commands without printing them.
 
 ## Environment variables
 

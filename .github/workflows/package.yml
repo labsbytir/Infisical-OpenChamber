@@ -35,6 +35,7 @@ jobs:
           mkdir -p "$STAGE/panel"
           cp package.json icon.svg logo.svg README.md "$STAGE/"
           cp panel/index.html panel/main.js "$STAGE/panel/"
+          cp -R skills "$STAGE/skills"
           cd dist
           zip -r infisical-openchamber.zip infisical-openchamber
       - uses: actions/upload-artifact@v4
