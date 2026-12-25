@@ -1,6 +1,6 @@
 {
 	"name": "infisical-openchamber",
-	"version": "1.6.0",
+	"version": "1.7.0",
 	"private": true,
 	"type": "module",
 	"openchamber": {
@@ -12,6 +12,9 @@
 		"name": "Infisical",
 		"icon": "icon.svg",
 		"contributes": {
+			"capabilities": [
+				"sessions"
+			],
 			"panel": {
 				"entry": "panel/index.html",
 				"mobile": true
@@ -38,6 +41,17 @@
 							"id": "secret-path",
 							"label": "Folder path inside the environment (/ = all)",
 							"type": "text"
+						}
+					]
+				},
+				{
+					"title": "Project routing (multiple OpenChamber projects)",
+					"fields": [
+						{
+							"id": "projects",
+							"label": "Projects JSON",
+							"type": "text",
+							"description": "Optional JSON array routing OpenChamber project directories to Infisical projects: [{\"match\":\"/abs/dir\",\"label\":\"work\",\"projectId\":\"...\",\"environment\":\"dev\",\"secretPath\":\"/\"}]. Longest directory-prefix match wins; the default Project ID above is the fallback."
 						}
 					]
 				}

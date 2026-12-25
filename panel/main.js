@@ -2216,7 +2216,7 @@
 			popoverFocusActive = false;
 			reportPopoverActivity();
 		};
-		const subscribeWorkspace = async (query2, listener) => {
+		const subscribeWorkspace2 = async (query2, listener) => {
 			if (query2.kind !== "projects") requireIdentity(query2.projectId);
 			const subscriptionId = nextId(ids);
 			workspaceListeners.set(subscriptionId, listener);
@@ -2369,15 +2369,15 @@
 				(message) => Promise.reject(new HostRequestError("HOST_REJECTED", message))
 			),
 			onProjects: (listener) =>
-				subscribeWorkspace({ kind: "projects" }, (snapshot) => {
+				subscribeWorkspace2({ kind: "projects" }, (snapshot) => {
 					if (snapshot.kind === "projects") listener(snapshot);
 				}),
 			onWorktrees: (projectId2, listener) =>
-				subscribeWorkspace({ kind: "worktrees", projectId: projectId2 }, (snapshot) => {
+				subscribeWorkspace2({ kind: "worktrees", projectId: projectId2 }, (snapshot) => {
 					if (snapshot.kind === "worktrees") listener(snapshot);
 				}),
 			onSessions: (projectId2, listener) =>
-				subscribeWorkspace({ kind: "sessions", projectId: projectId2 }, (snapshot) => {
+				subscribeWorkspace2({ kind: "sessions", projectId: projectId2 }, (snapshot) => {
 					if (snapshot.kind === "sessions") listener(snapshot);
 				}),
 			onRunningShells: (scope2, listener) => subscribeShells(scope2, listener),
@@ -4214,6 +4214,12 @@ ${GUEST_UI_LOOK_CSS}`;
 	var configuredEnvironment = "dev";
 	var activeEnvironment = "dev";
 	var secretPath = "/";
+	var mappings = [];
+	var mappingError = null;
+	var ocProjects = [];
+	var currentDirectory = null;
+	var activeMapping = -1;
+	var manualMapping = null;
 	var secrets = [];
 	var query = "";
 	var selected = null;
@@ -4276,6 +4282,7 @@ ${GUEST_UI_LOOK_CSS}`;
 		ariaLabel: "Infisical secrets",
 	});
 	var environmentSelect = null;
+	var mappingSelect = null;
 	var errorText2 = (error) => {
 		if (error instanceof HostRequestError) return `${error.code}: ${error.message}`;
 		return error instanceof Error ? error.message : String(error);
@@ -4302,6 +4309,86 @@ ${GUEST_UI_LOOK_CSS}`;
 		return result.body ? JSON.parse(result.body) : null;
 	};
 	var scope = () => ({ projectId, environment: activeEnvironment, secretPath });
+	var parseMappings = (next) => {
+		mappingError = null;
+		const legacy = {
+			label: "default",
+			projectId: (next["project-id"] ?? "").trim(),
+			environment: (next["environment"] ?? "").trim() || "dev",
+			secretPath: (next["secret-path"] ?? "").trim() || "/",
+		};
+		const raw = (next["projects"] ?? "").trim();
+		if (!raw) {
+			mappings = [legacy];
+		} else {
+			try {
+				const parsed = JSON.parse(raw);
+				if (!Array.isArray(parsed)) throw new Error("expected a JSON array");
+				mappings = parsed.map((entry, index) => {
+					if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+						throw new Error(`entry ${index} is not an object`);
+					}
+					const m = entry;
+					if (typeof m.projectId !== "string" || !m.projectId.trim()) {
+						throw new Error(`entry ${index} needs a projectId string`);
+					}
+					return {
+						match: typeof m.match === "string" && m.match.trim() ? m.match.trim() : void 0,
+						label: typeof m.label === "string" && m.label.trim() ? m.label.trim() : void 0,
+						projectId: m.projectId.trim(),
+						environment:
+							typeof m.environment === "string" && m.environment.trim()
+								? m.environment.trim()
+								: "dev",
+						secretPath:
+							typeof m.secretPath === "string" && m.secretPath.trim() ? m.secretPath.trim() : "/",
+					};
+				});
+				if (legacy.projectId) mappings.push(legacy);
+			} catch (error) {
+				mappingError = error instanceof Error ? error.message : String(error);
+				mappings = [legacy];
+			}
+		}
+		if (manualMapping !== null && manualMapping >= mappings.length) manualMapping = null;
+		applyActiveMapping();
+	};
+	var mappingMatches = (mapping, directory) => {
+		if (!mapping.match) return false;
+		const prefix = mapping.match.endsWith("/") ? mapping.match : `${mapping.match}/`;
+		return directory === mapping.match || directory.startsWith(prefix);
+	};
+	var resolveMappingIndex = () => {
+		const directory = currentDirectory;
+		if (directory) {
+			let best = -1;
+			let bestLength = 0;
+			mappings.forEach((mapping, index) => {
+				if (
+					mapping.match &&
+					mapping.match.length > bestLength &&
+					mappingMatches(mapping, directory)
+				) {
+					best = index;
+					bestLength = mapping.match.length;
+				}
+			});
+			if (best >= 0) return best;
+		}
+		if (manualMapping !== null) return manualMapping;
+		const fallback = mappings.findIndex((mapping) => !mapping.match);
+		return fallback >= 0 ? fallback : 0;
+	};
+	var applyActiveMapping = () => {
+		const previous = activeMapping;
+		activeMapping = resolveMappingIndex();
+		const mapping = mappings[activeMapping];
+		if (!mapping) return;
+		projectId = mapping.projectId;
+		configuredEnvironment = mapping.environment;
+		secretPath = mapping.secretPath;
+		if (previous !== activeMapping || !activeEnvironment) activeEnvironment = mapping.environment;
+	};
 	var readEnvironmentFile = async () => {
 		try {
 			const { content } = await host.readFile(ENV_FILE);
@@ -4482,9 +4569,10 @@ ${GUEST_UI_LOOK_CSS}`;
 	var setupSteps = () =>
 		[
 			"Connect Infisical:",
-			`1. Open ${TOKEN_LOCATION} and paste an access token.`,
-			`2. Open ${PROJECT_LOCATION} and set the Project ID, environment, and folder path.`,
-			"3. Reload this panel.",
+			`1. Open ${TOKEN_LOCATION} and connect an access token (a saved secret name works on the card).`,
+			`2. Open ${PROJECT_LOCATION} and set the default Project ID, environment, and folder path.`,
+			`3. For multiple OpenChamber projects, add a Projects JSON array in ${PROJECT_LOCATION}: [{"match":"/abs/project/dir","label":"work","projectId":"...","environment":"dev","secretPath":"/"}]. The panel follows the current OpenChamber project and picks the longest matching directory prefix; the default Project ID is the fallback.`,
+			"4. Reload this panel.",
 		].join("\n");
 	var attachSecret = async (name) => {
 		await host.attach({
@@ -4501,6 +4589,15 @@ ${GUEST_UI_LOOK_CSS}`;
 			tone: connected ? "success" : "neutral",
 		});
 		refresh.update({ loading: busy || status.kind === "loading" });
+		const ocProject = ocProjects.find((project) => project.directory === currentDirectory);
+		mountBadge(statusRoot, {
+			label: ocProject
+				? `OC ${ocProject.name}`
+				: currentDirectory
+					? `OC ${currentDirectory}`
+					: "OC none",
+			tone: "neutral",
+		});
 		if (!connected || !projectId) return;
 		if (status.kind === "loading") {
 			mountBadge(statusRoot, { label: "Loading\u2026", tone: "info" });
@@ -4672,12 +4769,19 @@ ${GUEST_UI_LOOK_CSS}`;
 			checkRow(
 				Boolean(projectId),
 				projectId
-					? `Project ID set \xB7 ${projectId}`
+					? `Infisical project ${projectId}${mappings.length > 1 ? ` \xB7 ${mappings.length} routed projects` : ""}`
 					: `Project ID missing \xB7 ${PROJECT_LOCATION}`
 			),
 			checkRow(true, `Environment ${activeEnvironment} \xB7 folder ${secretPath}`)
 		);
 		connectRoot.append(checklist);
+		if (mappingError) {
+			mountBanner(connectRoot, {
+				tone: "error",
+				title: "Projects JSON invalid; using the default project",
+				body: mappingError,
+			});
+		}
 		const actions = document.createElement("div");
 		actions.className = "row";
 		mountButton(actions, {
@@ -4697,7 +4801,27 @@ ${GUEST_UI_LOOK_CSS}`;
 		});
 		connectRoot.append(actions);
 	};
+	var mappingOptions = () =>
+		mappings.map((mapping, index) => ({
+			id: String(index),
+			label:
+				mapping.label ??
+				(mapping.match ? `${mapping.projectId} \xB7 ${mapping.match}` : mapping.projectId),
+		}));
 	var paintToolbar = () => {
+		if (!mappingSelect) {
+			mappingSelect = mountSelect(toolbarRoot, {
+				label: "Infisical project",
+				value: String(Math.max(activeMapping, 0)),
+				options: mappingOptions(),
+				onChange: (id) => {
+					manualMapping = Number(id);
+					applyActiveMapping();
+					selected = null;
+					void load();
+				},
+			});
+		}
 		if (!environmentSelect) {
 			environmentSelect = mountSelect(toolbarRoot, {
 				label: "Environment",
@@ -4710,8 +4834,8 @@ ${GUEST_UI_LOOK_CSS}`;
 					void load();
 				},
 			});
-			return;
 		}
+		mappingSelect.update({ value: String(Math.max(activeMapping, 0)), options: mappingOptions() });
 		environmentSelect.update({ value: activeEnvironment, options: environmentOptions() });
 	};
 	var paint = () => {
@@ -4759,8 +4883,40 @@ ${GUEST_UI_LOOK_CSS}`;
 			onClick: () => void createSecret(),
 		});
 	};
+	var subscribed = false;
+	var applySettings = (next) => {
+		parseMappings(next);
+		selected = null;
+		void load();
+	};
+	var subscribeWorkspace = () => {
+		if (subscribed) return;
+		subscribed = true;
+		void host
+			.listProjects()
+			.then((snapshot) => {
+				ocProjects = snapshot.projects;
+				paintStatus();
+			})
+			.catch(() => {});
+		void host.onProjects((snapshot) => {
+			ocProjects = snapshot.projects;
+			paintStatus();
+		});
+		host.onDirectory((directory) => {
+			currentDirectory = directory;
+			manualMapping = null;
+			applyActiveMapping();
+			selected = null;
+			void load();
+		});
+	};
 	host.onReady((ctx) => {
 		applyHostReady(ctx, document.documentElement);
+		currentDirectory = ctx.directory;
+		connected = ctx.connection.connected;
+		applySettings(ctx.settings);
+		subscribeWorkspace();
 		if (mounted) return;
 		mounted = true;
 		root.append(
@@ -4785,10 +4941,6 @@ ${GUEST_UI_LOOK_CSS}`;
 		else paint();
 	});
 	host.onSettings((next) => {
-		projectId = (next["project-id"] ?? "").trim();
-		configuredEnvironment = (next["environment"] ?? "").trim() || "dev";
-		secretPath = (next["secret-path"] ?? "").trim() || "/";
-		activeEnvironment = configuredEnvironment;
-		void load();
+		applySettings(next);
 	});
 })();

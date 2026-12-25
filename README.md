@@ -39,9 +39,10 @@ Restart OpenCode from OpenChamber's Settings after a change so it picks up the n
 3. Approve the permissions. The extension appears on the panel rail.
 4. Open **Settings → Integrations → Infisical** and connect an **API token**: an Infisical access token (machine identity Token Auth or a user token).
 5. Open **Settings → Extensions → Infisical** and set:
-   - **Project ID**: the Infisical project to manage.
+   - **Project ID**: the default Infisical project to manage.
    - **Environment slug**: defaults to `dev`.
    - **Folder path**: defaults to `/`.
+   - **Projects JSON** (optional): route several OpenChamber projects to different Infisical projects, e.g. `[{"match":"/Users/you/work","label":"work","projectId":"<id>","environment":"prod","secretPath":"/"}]`. The panel lists the OpenChamber projects from the host API (`onProjects`), follows the current project directory (`onDirectory`), and picks the longest matching `match` directory prefix; the default Project ID is the fallback. The toolbar's **Infisical project** select overrides routing manually, and **Environment** switches the Infisical environment (`dev`/`staging`/`prod`/…) for the active project.
 
 The token is stored by OpenChamber and is attached to requests by the host. It never reaches the extension page.
 

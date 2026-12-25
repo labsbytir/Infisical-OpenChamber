@@ -1,4 +1,4 @@
-import { connectHost, HostRequestError } from "@openchamber/sdk";
+import { connectHost, HostRequestError, type GuestProject } from "@openchamber/sdk";
 import {
 	applyHostReady,
 	mountBadge,
@@ -21,6 +21,14 @@ type Secret = {
 	updatedAt?: string;
 	environment?: string;
 	type?: string;
+};
+
+type ProjectMapping = {
+	match?: string;
+	label?: string;
+	projectId: string;
+	environment: string;
+	secretPath: string;
 };
 
 type Status =
@@ -57,6 +65,12 @@ let projectId = "";
 let configuredEnvironment = "dev";
 let activeEnvironment = "dev";
 let secretPath = "/";
+let mappings: ProjectMapping[] = [];
+let mappingError: string | null = null;
+let ocProjects: GuestProject[] = [];
+let currentDirectory: string | null = null;
+let activeMapping = -1;
+let manualMapping: number | null = null;
 let secrets: Secret[] = [];
 let query = "";
 let selected: string | null = null;
@@ -125,6 +139,7 @@ const list = mountList(listRoot, {
 });
 
 let environmentSelect: ReturnType<typeof mountSelect> | null = null;
+let mappingSelect: ReturnType<typeof mountSelect> | null = null;
 
 const errorText = (error: unknown): string => {
 	if (error instanceof HostRequestError) return `${error.code}: ${error.message}`;
@@ -158,6 +173,90 @@ const api = async (
 };
 
 const scope = () => ({ projectId, environment: activeEnvironment, secretPath });
+
+const parseMappings = (next: Record<string, string>): void => {
+	mappingError = null;
+	const legacy: ProjectMapping = {
+		label: "default",
+		projectId: (next["project-id"] ?? "").trim(),
+		environment: (next["environment"] ?? "").trim() || "dev",
+		secretPath: (next["secret-path"] ?? "").trim() || "/",
+	};
+	const raw = (next["projects"] ?? "").trim();
+	if (!raw) {
+		mappings = [legacy];
+	} else {
+		try {
+			const parsed: unknown = JSON.parse(raw);
+			if (!Array.isArray(parsed)) throw new Error("expected a JSON array");
+			mappings = parsed.map((entry, index) => {
+				if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+					throw new Error(`entry ${index} is not an object`);
+				}
+				const m = entry as Record<string, unknown>;
+				if (typeof m.projectId !== "string" || !m.projectId.trim()) {
+					throw new Error(`entry ${index} needs a projectId string`);
+				}
+				return {
+					match: typeof m.match === "string" && m.match.trim() ? m.match.trim() : undefined,
+					label: typeof m.label === "string" && m.label.trim() ? m.label.trim() : undefined,
+					projectId: m.projectId.trim(),
+					environment:
+						typeof m.environment === "string" && m.environment.trim()
+							? m.environment.trim()
+							: "dev",
+					secretPath:
+						typeof m.secretPath === "string" && m.secretPath.trim() ? m.secretPath.trim() : "/",
+				};
+			});
+			if (legacy.projectId) mappings.push(legacy);
+		} catch (error) {
+			mappingError = error instanceof Error ? error.message : String(error);
+			mappings = [legacy];
+		}
+	}
+	if (manualMapping !== null && manualMapping >= mappings.length) manualMapping = null;
+	applyActiveMapping();
+};
+
+const mappingMatches = (mapping: ProjectMapping, directory: string): boolean => {
+	if (!mapping.match) return false;
+	const prefix = mapping.match.endsWith("/") ? mapping.match : `${mapping.match}/`;
+	return directory === mapping.match || directory.startsWith(prefix);
+};
+
+const resolveMappingIndex = (): number => {
+	const directory = currentDirectory;
+	if (directory) {
+		let best = -1;
+		let bestLength = 0;
+		mappings.forEach((mapping, index) => {
+			if (
+				mapping.match &&
+				mapping.match.length > bestLength &&
+				mappingMatches(mapping, directory)
+			) {
+				best = index;
+				bestLength = mapping.match.length;
+			}
+		});
+		if (best >= 0) return best;
+	}
+	if (manualMapping !== null) return manualMapping;
+	const fallback = mappings.findIndex((mapping) => !mapping.match);
+	return fallback >= 0 ? fallback : 0;
+};
+
+const applyActiveMapping = (): void => {
+	const previous = activeMapping;
+	activeMapping = resolveMappingIndex();
+	const mapping = mappings[activeMapping];
+	if (!mapping) return;
+	projectId = mapping.projectId;
+	configuredEnvironment = mapping.environment;
+	secretPath = mapping.secretPath;
+	if (previous !== activeMapping || !activeEnvironment) activeEnvironment = mapping.environment;
+};
 
 const readEnvironmentFile = async (): Promise<EnvironmentDocument> => {
 	try {
@@ -347,9 +446,10 @@ const sendToChat = async (names: string[]): Promise<void> => {
 const setupSteps = (): string =>
 	[
 		"Connect Infisical:",
-		`1. Open ${TOKEN_LOCATION} and paste an access token.`,
-		`2. Open ${PROJECT_LOCATION} and set the Project ID, environment, and folder path.`,
-		"3. Reload this panel.",
+		`1. Open ${TOKEN_LOCATION} and connect an access token (a saved secret name works on the card).`,
+		`2. Open ${PROJECT_LOCATION} and set the default Project ID, environment, and folder path.`,
+		`3. For multiple OpenChamber projects, add a Projects JSON array in ${PROJECT_LOCATION}: [{"match":"/abs/project/dir","label":"work","projectId":"...","environment":"dev","secretPath":"/"}]. The panel follows the current OpenChamber project and picks the longest matching directory prefix; the default Project ID is the fallback.`,
+		"4. Reload this panel.",
 	].join("\n");
 
 const attachSecret = async (name: string): Promise<void> => {
@@ -368,6 +468,15 @@ const paintStatus = (): void => {
 		tone: connected ? "success" : "neutral",
 	});
 	refresh.update({ loading: busy || status.kind === "loading" });
+	const ocProject = ocProjects.find((project) => project.directory === currentDirectory);
+	mountBadge(statusRoot, {
+		label: ocProject
+			? `OC ${ocProject.name}`
+			: currentDirectory
+				? `OC ${currentDirectory}`
+				: "OC none",
+		tone: "neutral",
+	});
 	if (!connected || !projectId) return;
 	if (status.kind === "loading") {
 		mountBadge(statusRoot, { label: "Loading…", tone: "info" });
@@ -548,11 +657,20 @@ const paintConnect = (): void => {
 		),
 		checkRow(
 			Boolean(projectId),
-			projectId ? `Project ID set · ${projectId}` : `Project ID missing · ${PROJECT_LOCATION}`
+			projectId
+				? `Infisical project ${projectId}${mappings.length > 1 ? ` · ${mappings.length} routed projects` : ""}`
+				: `Project ID missing · ${PROJECT_LOCATION}`
 		),
 		checkRow(true, `Environment ${activeEnvironment} · folder ${secretPath}`)
 	);
 	connectRoot.append(checklist);
+	if (mappingError) {
+		mountBanner(connectRoot, {
+			tone: "error",
+			title: "Projects JSON invalid; using the default project",
+			body: mappingError,
+		});
+	}
 	const actions = document.createElement("div");
 	actions.className = "row";
 	mountButton(actions, {
@@ -573,7 +691,28 @@ const paintConnect = (): void => {
 	connectRoot.append(actions);
 };
 
+const mappingOptions = (): Array<{ id: string; label: string }> =>
+	mappings.map((mapping, index) => ({
+		id: String(index),
+		label:
+			mapping.label ??
+			(mapping.match ? `${mapping.projectId} · ${mapping.match}` : mapping.projectId),
+	}));
+
 const paintToolbar = (): void => {
+	if (!mappingSelect) {
+		mappingSelect = mountSelect(toolbarRoot, {
+			label: "Infisical project",
+			value: String(Math.max(activeMapping, 0)),
+			options: mappingOptions(),
+			onChange: (id) => {
+				manualMapping = Number(id);
+				applyActiveMapping();
+				selected = null;
+				void load();
+			},
+		});
+	}
 	if (!environmentSelect) {
 		environmentSelect = mountSelect(toolbarRoot, {
 			label: "Environment",
@@ -586,8 +725,8 @@ const paintToolbar = (): void => {
 				void load();
 			},
 		});
-		return;
 	}
+	mappingSelect.update({ value: String(Math.max(activeMapping, 0)), options: mappingOptions() });
 	environmentSelect.update({ value: activeEnvironment, options: environmentOptions() });
 };
 
@@ -638,8 +777,43 @@ const mountCreate = (): void => {
 	});
 };
 
+let subscribed = false;
+
+const applySettings = (next: Record<string, string>): void => {
+	parseMappings(next);
+	selected = null;
+	void load();
+};
+
+const subscribeWorkspace = (): void => {
+	if (subscribed) return;
+	subscribed = true;
+	void host
+		.listProjects()
+		.then((snapshot) => {
+			ocProjects = snapshot.projects;
+			paintStatus();
+		})
+		.catch(() => {});
+	void host.onProjects((snapshot) => {
+		ocProjects = snapshot.projects;
+		paintStatus();
+	});
+	host.onDirectory((directory) => {
+		currentDirectory = directory;
+		manualMapping = null;
+		applyActiveMapping();
+		selected = null;
+		void load();
+	});
+};
+
 host.onReady((ctx) => {
 	applyHostReady(ctx, document.documentElement);
+	currentDirectory = ctx.directory;
+	connected = ctx.connection.connected;
+	applySettings(ctx.settings);
+	subscribeWorkspace();
 	if (mounted) return;
 	mounted = true;
 	root.append(
@@ -666,9 +840,5 @@ host.onConnection((connection) => {
 });
 
 host.onSettings((next) => {
-	projectId = (next["project-id"] ?? "").trim();
-	configuredEnvironment = (next["environment"] ?? "").trim() || "dev";
-	secretPath = (next["secret-path"] ?? "").trim() || "/";
-	activeEnvironment = configuredEnvironment;
-	void load();
+	applySettings(next);
 });
