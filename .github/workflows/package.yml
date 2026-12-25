@@ -26,6 +26,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      # The SDK's guest checker runs on Bun.
+      - run: npm install -g bun
       - run: pnpm exec openchamber-guest-check
       - name: Package installable files
         run: |
